@@ -24,6 +24,9 @@
   #joy i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: rgba(255,255,255,.92); box-shadow: 0 3px 10px rgba(0,0,0,.3); pointer-events: none; }
   #tag { left: 50%; bottom: calc(4px + env(safe-area-inset-bottom)); transform: translateX(-50%); font-size: .72rem; font-weight: 800; background: rgba(0,0,0,.55); color: #fff; padding: 3px 10px; border-radius: 99px; pointer-events: none; white-space: nowrap; }
   #tag:empty { display: none; }
+  #doorBar { box-sizing: border-box; position: fixed; z-index: 15; left: 50%; top: calc(58px + env(safe-area-inset-top)); transform: translateX(-50%); display: flex; gap: 10px; align-items: center; background: rgba(40,24,70,.92); color: #fff; border: 2px solid #ffd23f; border-radius: 14px; padding: 8px 10px 8px 14px; font-weight: 800; box-shadow: 0 6px 20px rgba(0,0,0,.4); width: max-content; max-width: calc(100vw - 20px); }
+  #doorBar .btn { white-space: nowrap; padding: 7px 12px; }
+  @media (max-width: 520px) { #doorBar { font-size: .85rem; top: auto; bottom: calc(190px + env(safe-area-inset-bottom)); } }
   #hurt { position: fixed; inset: 0; pointer-events: none; z-index: 4; box-shadow: inset 0 0 120px 40px rgba(255,30,30,.75); opacity: 0; transition: opacity .5s; }
   #hurt.on { opacity: 1; transition: none; }
   #flyer { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
@@ -85,6 +88,7 @@
 <button class="hud" id="act"></button>
 <div class="hud" id="joy"><i></i></div>
 <div class="hud" id="tag"></div>
+<div id="doorBar" style="display:none"></div>
 <div id="hurt"></div>
 <div id="flyer"></div>
 <div id="panel"><div class="card" id="card"></div></div>
@@ -550,6 +554,7 @@ function faint() {
 }
 function victory() {
   hostSend({ t: "dg", e: "clear", n: run.th.name, b: run.th.boss[1] + " " + run.th.boss[0] });
+  setTimeout(() => hostSend(bundle()), 300);   // 정복 기록(코인·레벨)을 바로 학급 보관함에
   const k = run.d.key; D.best[k] = Object.assign(D.best[k] || {}, { floor: FLOORS, clears: ((D.best[k] || {}).clears || 0) + 1 }); saveD();
   const g = run.gain;
   openPanel("end", `<div class="center"><div class="big">👑🎉</div><h2>${esc(run.th.name)} 정복!</h2><p>${esc(run.th.boss[1] + " " + run.th.boss[0])}을(를) 물리쳤어요!</p></div>
@@ -583,6 +588,7 @@ function openHelp() {
   $("hX").onclick = () => { D.helped = true; saveD(); closePanel(); };
 }
 function toLobby() {
+  if (run && run.gain.n) hostSend(bundle());   // 던전에서 나올 때도 학급 보관함에 기록 맡기기
   run = null; monsters.forEach(m => { scene.remove(m.g); disposeTree(m.g); }); monsters = []; chests.forEach(c => { scene.remove(c.g); disposeTree(c.g); }); chests = [];
   if (stairs) { scene.remove(stairs.g); disposeTree(stairs.g); stairs = null; }
   document.body.classList.add("lobby"); paintLobby();
@@ -773,7 +779,7 @@ async function connect() {
     c.on("data", d => { if (d && d.t === "welcome") clearTimeout(timer); gotHost(d); });
     c.on("close", () => { if (net.alive && !leaving) retry("연결이 끊겼어요"); });
   });
-  peer.on("error", e => { clearTimeout(timer); if (leaving) return; if (net.started && net.tries < 15) return retry("연결이 끊겼어요");
+  peer.on("error", e => { clearTimeout(timer); if (leaving) return; if ((net.started || net.tries < 4) && net.tries < 15) return retry(net.started ? "연결이 끊겼어요" : "마을 방을 찾는 중");   // 마을 TV를 막 새로 고친 때처럼 잠깐 없을 수 있어 처음에도 몇 번 더 시도
     fail(e.type === "peer-unavailable" ? `${code}번 마을 방을 찾지 못했어요. 선생님이 방을 닫았을 수 있어요` : "연결하지 못했어요 (인터넷·학교 방화벽 확인)"); });
 }
 function retry(msg) {
@@ -798,12 +804,21 @@ function gotHost(d) {
     buildDungeons(d.set && Array.isArray(d.set.qs) ? [storeSet(d.set)] : []);
     if (!net.started) { net.started = true; paintLobby(); }
     else if (!run) paintLobby();
-    unblock(); hostSend(bundle()); hud();
+    unblock(); hostSend(bundle()); hud(); showDoors(d.doors || {});
   }
+  else if (d.t === "door") showDoors(d.d || {}, d.was || {});
   else if (d.t === "cfg") { if (d.grade) grade = +d.grade; buildDungeons(d.set && Array.isArray(d.set.qs) ? [storeSet(d.set)] : []); if (!run) paintLobby(); }
   else if (d.t === "dup") closed("같은 별명이 다른 화면에서 들어와서 이 화면은 나왔어요");
   else if (d.t === "full") fail("방이 꽉 찼어요");
   else if (d.t === "bye") closed("선생님이 마을 방을 닫았어요");
+}
+// 선생님이 레이싱 수업 방·레이드 방을 열면 던전 안에서도 알려 줌 → 마을로 돌아가 문으로 들어가요
+function showDoors(d, was) {
+  const bar = $("doorBar"), open = d.race ? "race" : d.raid ? "raid" : "";
+  if (!open) { bar.style.display = "none"; return; }
+  bar.innerHTML = `<span>${open === "race" ? "🏁 선생님이 <b>레이싱 문</b>을 열었어요!" : "🐉 선생님이 <b>보스 동굴</b>을 열었어요!"}</span><button class="btn primary" id="dbGo">🏡 마을로 가기</button>`;
+  bar.style.display = ""; $("dbGo").onclick = goTown;
+  if (was && !was[open]) { fly(open === "race" ? "🏁 레이싱 문이 열렸어요!" : "🐉 보스 동굴이 열렸어요!", "gold"); }
 }
 addEventListener("pagehide", () => { if (PLAY && !leaving) hostSend({ t: "bye" }); });
 setInterval(() => { if (PLAY && net.alive && run) hostSend(bundle()); }, 60000);   // 1분마다 학급 보관함에 기록 맡기기
