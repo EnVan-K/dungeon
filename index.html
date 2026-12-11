@@ -802,6 +802,7 @@ function closed(msg) { leaving = true; net.alive = false; sessionStorage.removeI
   blockMsg(`👋 <b>${esc(msg)}</b><br><span style="opacity:.8">지금까지 얻은 코인·경험치·도감은 그대로 남아요</span><br><br><a class="btn primary" href="${TOWN_URL}?play">🏡 마을로</a>`); }
 function gotHost(d) {
   if (!d || typeof d !== "object") return;
+  if (d && d.t === "renum") { window.RacerProfile.applyRenum(PLAYER, d); return; }   // 같은 별명의 다른 친구가 있어 숫자만 바뀜
   if (d.t === "welcome") {
     if (d.game !== "town") return fail("배움 마을 방 번호가 아니에요");
     net.alive = true; net.tries = 0; sessionStorage.setItem("dgn:room", code);
