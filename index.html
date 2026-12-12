@@ -169,9 +169,13 @@ function buildDungeons(sets) {   // 과목 던전 5개 + 선생님 세트 던전
     ...["수학", "과학", "사회", "국어", "영어"].map(s => ({ key: s, th: THEMES[s], subj: s, n: BASE_BANK.filter(q => q.s === s).length }))];
 }
 buildDungeons(SETS);
+// 🏆 보물 가방: 던전마다 보스 트로피 (예전에 정복한 던전도 조용히 넣어 줌)
+const BAG = window.Wallet.bag ? window.Wallet.bag(NS) : null;
+const bossTrophy = (key, quiet) => { const th = THEMES[key] || THEMES.set; return BAG ? BAG.add(THEMES[key] ? "dgn:" + key : "dgn:set", th.boss[1], th.boss[0] + " 트로피", "dungeon", quiet) : false; };
 const MKIND = { slime: ["슬라임", "🟢"], bat: ["박쥐", "🦇"], ghost: ["유령", "👻"], golem: ["바위 골렘", "🗿"], review: ["복습 유령", "⭐"] };
 const DK = NS + "dungeon";
 const D = Object.assign({ lv: 1, xp: 0, book: {}, best: {}, helped: false, cam: "top" }, Store.load(DK, {}));
+Object.entries(D.best || {}).forEach(([k, b]) => { if (b && b.clears > 0) bossTrophy(THEMES[k] ? k : "set", true); });   // 예전에 정복한 던전의 트로피
 const saveD = () => Store.save(DK, D);
 const needXP = lv => 40 + lv * 20;
 const maxHearts = () => Math.min(10, 5 + Math.floor((D.lv - 1) / 2));
@@ -561,8 +565,9 @@ function victory() {
   hostSend({ t: "dg", e: "clear", n: run.th.name, b: run.th.boss[1] + " " + run.th.boss[0] });
   setTimeout(() => hostSend(bundle()), 300);   // 정복 기록(코인·레벨)을 바로 학급 보관함에
   const k = run.d.key; D.best[k] = Object.assign(D.best[k] || {}, { floor: FLOORS, clears: ((D.best[k] || {}).clears || 0) + 1 }); saveD();
-  const g = run.gain;
-  openPanel("end", `<div class="center"><div class="big">👑🎉</div><h2>${esc(run.th.name)} 정복!</h2><p>${esc(run.th.boss[1] + " " + run.th.boss[0])}을(를) 물리쳤어요!</p></div>
+  const g = run.gain, tNew = bossTrophy(run.d.subj ? run.d.key : "set");
+  if (tNew) setTimeout(() => window.Wallet.trophyToast(run.th.boss[1], run.th.boss[0] + " 트로피"), 600);
+  openPanel("end", `<div class="center"><div class="big">👑🎉</div><h2>${esc(run.th.name)} 정복!</h2><p>${esc(run.th.boss[1] + " " + run.th.boss[0])}을(를) 물리쳤어요!</p>${tNew ? `<p style="background:#fff6d6;border-radius:12px;padding:8px">🏆 새 보물 <b>${run.th.boss[1]} ${esc(run.th.boss[0])} 트로피</b>!<br><small>배움 마을 내 집 마당에 놓을 수 있어요</small></p>` : ""}</div>
     <div class="stat"><div>${g.kills}<small>물리친 몬스터</small></div><div>${g.ok}/${g.n}<small>맞힌 문제</small></div><div>+${g.coins}<small>🪙 코인</small></div><div>Lv ${D.lv}<small>+${g.xp} 경험치</small></div></div>
     <div class="bot"><button class="btn" id="eAgain">🔁 다시 도전</button><button class="btn primary" id="eLobby">🏰 던전 고르기</button></div>`);
   $("eAgain").onclick = () => { closePanel(); startRun(run.d); }; $("eLobby").onclick = () => { closePanel(); toLobby(); };
